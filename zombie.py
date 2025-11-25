@@ -48,8 +48,6 @@ class Zombie:
         self.tx, self.ty = 0, 0
         self.build_behavior_tree()
 
-        self.patrol_locations = [(43, 274), (1118, 274), (1050, 494), (575, 804), (235, 991), (575, 804), (1050, 494), (1118, 274)]
-        self.loc_no = 0
 
     def get_bb(self):
         return self.x - 50, self.y - 50, self.x + 50, self.y + 50
@@ -123,9 +121,18 @@ class Zombie:
             return BehaviorTree.RUNNING
 
     def get_patrol_location(self):
-        self.tx, self.ty = self.patrol_locations[self.loc_no]
-        self.loc_no = (self.loc_no + 1) % len(self.patrol_locations)
-        return BehaviorTree.SUCCESS
+        pass
+
+    def has_more_balls_than_boy(self, _=None):
+        if self.ball_count >= getattr(common.boy, 'ball_count', 0):
+            return BehaviorTree.SUCCESS
+        return BehaviorTree.FAIL
+
+    # 조건: 좀비의 공 개수 < 소년의 공 개수
+    def has_less_balls_than_boy(self, _=None):
+        if self.ball_count < getattr(common.boy, 'ball_count', 0):
+            return BehaviorTree.SUCCESS
+        return BehaviorTree.FAIL
 
 
     def build_behavior_tree(self):
@@ -137,13 +144,24 @@ class Zombie:
         root = wander = Sequence('Wander', a3, a2)
 
         c1 = Condition('소년이 근처에 있는가?', self.if_boy_nearby, 7)
-        a4 = Action('접근', self.move_to_boy)
+        a4 = Action('가까이 다가감', self.move_to_boy)
         root = chase_boy = Sequence('소년을 추적', c1, a4)
 
-        root = chase_or_flee = Selector('추적 또는 배회', chase_boy, wander)
+        c2 = Condition('좀비의 공이 소년의 공 이상', self.has_more_balls_than_boy)
+        a5 = Action('가까이 다가감', self.move_to_boy)
+        root = chase_chase = Sequence('접근', c2, a5)
 
-        a5 = Action('순찰 위치 가져오기', self.get_patrol_location)
-        root = patrol = Sequence('순찰', a5, a2)
+        c3 = Condition('좀비의 공이 소년의 공 미만', self.has_less_balls_than_boy)
+        a6 = Action('Set patrol', self.get_patrol_location)
+        a7 = Action('Move to', self.move_to)
+        run_run = Sequence('도망', c3, a6, a7)
+
+        # 추적 또는 도망 우선 선택
+        chase_chase_or_run_run = Selector('추적 또는 도망', chase_chase, run_run)
+
+        # 전체 우선순위: 소년 추적 -> 공비교(추적/도망) -> 배회
+        root = Selector('추적 또는 배회', chase_boy, chase_chase_or_run_run, wander)
+
         self.bt = BehaviorTree(root)
 
 
